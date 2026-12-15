@@ -18,6 +18,7 @@ const ICONOS = {
   chat: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>',
   cerrar: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
   borrar: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
+  ayuda: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7M12 17h.01"/></svg>',
   enviar: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
 };
 
@@ -71,9 +72,11 @@ export class PreguntaAlSitioElemento extends HTMLElement {
       <section class="panel" id="panel" role="dialog" aria-labelledby="titulo" hidden>
         <header class="cabecera">
           <h2 id="titulo"></h2>
+          <button class="icono" type="button" data-accion="ayuda" aria-expanded="false" aria-controls="ayuda">${ICONOS.ayuda}<span class="oculto"></span></button>
           <button class="icono" type="button" data-accion="borrar">${ICONOS.borrar}<span class="oculto"></span></button>
           <button class="icono" type="button" data-accion="cerrar">${ICONOS.cerrar}<span class="oculto"></span></button>
         </header>
+        <div class="ayuda" id="ayuda" hidden><p></p><a target="_blank" rel="noopener"></a></div>
         <div class="log" role="log" aria-live="polite" aria-labelledby="titulo"></div>
         <p class="oculto" role="status" data-estado></p>
         <form class="entrada">
@@ -98,6 +101,18 @@ export class PreguntaAlSitioElemento extends HTMLElement {
     $('[data-accion="borrar"]').title = t.borrar;
     $('[data-accion="cerrar"] span').textContent = t.cerrar;
     $('[data-accion="cerrar"]').title = t.cerrar;
+    const botonAyuda = $('[data-accion="ayuda"]');
+    const cajaAyuda = $('.ayuda');
+    botonAyuda.querySelector('span').textContent = t.ayuda;
+    botonAyuda.title = t.ayuda;
+    cajaAyuda.querySelector('p').textContent = t.ayudaTexto;
+    const enlaceAyuda = cajaAyuda.querySelector('a');
+    enlaceAyuda.textContent = t.ayudaEnlace;
+    enlaceAyuda.href = t.ayudaUrl;
+    botonAyuda.addEventListener('click', () => {
+      cajaAyuda.hidden = !cajaAyuda.hidden;
+      botonAyuda.setAttribute('aria-expanded', String(!cajaAyuda.hidden));
+    });
     $('label[for="campo"]').textContent = t.campo;
     p.campo.placeholder = t.placeholder;
     $('.entrada .boton span').textContent = t.enviar;
@@ -110,6 +125,11 @@ export class PreguntaAlSitioElemento extends HTMLElement {
     p.panel.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
+        if (!cajaAyuda.hidden) {
+          cajaAyuda.hidden = true;
+          botonAyuda.setAttribute('aria-expanded', 'false');
+          return botonAyuda.focus();
+        }
         this.cerrar();
       }
     });

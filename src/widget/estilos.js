@@ -72,6 +72,10 @@ button, input, textarea { font: inherit; color: inherit; }
 }
 .icono:hover { background: var(--pas-suave); color: var(--pas-texto); }
 .icono svg { width: 20px; height: 20px; }
+.ayuda { margin: 0; padding: 12px 16px; font-size: 14px; background: var(--pas-suave); border-bottom: 1px solid var(--pas-borde); }
+.ayuda[hidden] { display: none; }
+.ayuda p { margin: 0 0 6px; }
+.ayuda a { color: var(--pas-texto); font-weight: 600; }
 
 .log { position: relative; flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 16px; display: flex; flex-direction: column; gap: 16px; }
 .mensaje--usuario { align-self: flex-end; max-width: 85%; }
