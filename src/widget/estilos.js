@@ -75,6 +75,7 @@ button, input, textarea { font: inherit; color: inherit; }
 .ayuda { margin: 0; padding: 12px 16px; font-size: 14px; background: #f6c932; color: #1a1a1a; border-bottom: 1px solid var(--pas-borde); }
 .ayuda[hidden] { display: none; }
 .ayuda p { margin: 0 0 6px; }
+.ayuda p[hidden] { display: none; }
 .ayuda a { color: #1a1a1a; font-weight: 600; }
 
 .log { position: relative; flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 16px; display: flex; flex-direction: column; gap: 16px; }

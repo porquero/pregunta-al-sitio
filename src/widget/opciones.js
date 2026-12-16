@@ -24,6 +24,7 @@ export const TEXTOS = {
   borrar: 'Borrar conversación',
   ayuda: 'Acerca de este asistente',
   ayudaTexto: 'Asistente que responde sobre este sitio con contenido ya escrito por el equipo, sin inventar respuestas.',
+  ayudaDatos: 'Se almacenan datos anónimos de las consultas para mejorar el sitio.',
   ayudaEnlace: 'Más información',
   ayudaUrl: 'https://playaspa.cl/agente-conversacional',
   borrada: 'Conversación borrada.',

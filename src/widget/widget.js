@@ -76,7 +76,7 @@ export class PreguntaAlSitioElemento extends HTMLElement {
           <button class="icono" type="button" data-accion="borrar">${ICONOS.borrar}<span class="oculto"></span></button>
           <button class="icono" type="button" data-accion="cerrar">${ICONOS.cerrar}<span class="oculto"></span></button>
         </header>
-        <div class="ayuda" id="ayuda" hidden><p></p><a target="_blank" rel="noopener"></a></div>
+        <div class="ayuda" id="ayuda" hidden><p></p><p data-datos hidden></p><a target="_blank" rel="noopener"></a></div>
         <div class="log" role="log" aria-live="polite" aria-labelledby="titulo"></div>
         <p class="oculto" role="status" data-estado></p>
         <form class="entrada">
@@ -106,6 +106,10 @@ export class PreguntaAlSitioElemento extends HTMLElement {
     botonAyuda.querySelector('span').textContent = t.ayuda;
     botonAyuda.title = t.ayuda;
     cajaAyuda.querySelector('p').textContent = t.ayudaTexto;
+    // Solo se avisa si el sitio realmente registra consultas (opción metricas).
+    const datos = cajaAyuda.querySelector('[data-datos]');
+    datos.textContent = t.ayudaDatos;
+    datos.hidden = !this.#opciones.metricas;
     const enlaceAyuda = cajaAyuda.querySelector('a');
     enlaceAyuda.textContent = t.ayudaEnlace;
     enlaceAyuda.href = t.ayudaUrl;
