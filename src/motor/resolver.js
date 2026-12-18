@@ -159,26 +159,33 @@ export function crearBM25F(nodos, opciones = {}, terminos = terminosBase) {
   // en casi todas las preguntas de un nodo ya no suma como si fueran frases distintas.
   const saturados = new Set(o.tfLog ?? []);
 
-  function tfPonderado(doc, t) {
-    let suma = 0;
-    for (const c of CAMPOS) {
-      const campo = doc.campos[c];
-      let f = campo.tf.get(t);
-      if (!f) continue;
-      if (saturados.has(c)) f = 1 + Math.log(f);
-      suma += (o.pesos[c] * f) / (1 - o.b[c] + (o.b[c] * campo.largo) / promedio[c]);
-    }
-    return suma;
+  /** Aporte de un campo a la frecuencia ponderada del término en el nodo. */
+  function tfCampo(doc, c, t) {
+    const campo = doc.campos[c];
+    let f = campo.tf.get(t);
+    if (!f) return 0;
+    if (saturados.has(c)) f = 1 + Math.log(f);
+    return (o.pesos[c] * f) / (1 - o.b[c] + (o.b[c] * campo.largo) / promedio[c]);
   }
 
-  function buscar(consulta) {
+  const tfPonderado = (doc, t) => CAMPOS.reduce((suma, c) => suma + tfCampo(doc, c, t), 0);
+
+  /**
+   * Resultados ordenados. Si se pasa `detalle` (un Map), lo llena para diagnóstico con
+   * id → { campos: { campo: aporte al puntaje }, frase } y con '' → términos de la consulta
+   * [{ termino, como, similitud }]; no cambia el cálculo.
+   */
+  function buscar(consulta, detalle = null) {
     const qs = [...new Set(terminos(consulta))];
     const exp = qs.map(expandir);
     const pesoQ = qs.map((q, i) => (exp[i][0] ? idf.get(exp[i][0][0]) : idfMax));
     const pesoTotal = pesoQ.reduce((a, b) => a + b, 0) || 1;
 
+    detalle?.set('', qs.map((q, i) => ({ termino: q, como: exp[i][0]?.[0] ?? null, similitud: exp[i][0]?.[1] ?? 0 })));
     const resultados = [];
     for (const doc of docs) {
+      const campos = Object.fromEntries(CAMPOS.map((c) => [c, 0]));
+      let frase = 0;
       let puntaje = 0;
       let cubierto = 0;
       const elegidos = [];
@@ -193,6 +200,11 @@ export function crearBM25F(nodos, opciones = {}, terminos = terminosBase) {
         }
         if (mejor > 0) {
           puntaje += mejor;
+          if (detalle) {
+            // El aporte es no lineal en tf: se reparte entre campos según su parte del tf ponderado.
+            const tfp = tfPonderado(doc, termino);
+            for (const c of CAMPOS) campos[c] += (mejor * tfCampo(doc, c, termino)) / tfp;
+          }
           cubierto += pesoQ[i] * exp[i][0][1];
         }
         elegidos.push(termino);
@@ -203,11 +215,14 @@ export function crearBM25F(nodos, opciones = {}, terminos = terminosBase) {
           const [a, b] = [elegidos[i - 1], elegidos[i]];
           if (!a || !b) continue;
           if (CAMPOS.some((c) => doc.campos[c].bigramas.has(`${a} ${b}`))) {
-            puntaje += (o.frase * (idf.get(a) + idf.get(b))) / 2;
+            const extra = (o.frase * (idf.get(a) + idf.get(b))) / 2;
+            puntaje += extra;
+            frase += extra;
           }
         }
       }
       resultados.push({ id: doc.id, puntaje, cobertura: cubierto / pesoTotal });
+      detalle?.set(doc.id, { campos, frase });
     }
     return resultados.sort((x, y) => y.puntaje - x.puntaje);
   }
@@ -361,8 +376,8 @@ export function crearResolver(datos, opciones = {}) {
   }
 
   /** Resultados del motor ajustados por tipo y desempatados por prioridad. */
-  function buscar(consulta) {
-    return desempatar(ajustarPorTipo(motor.buscar(consulta), (id) => tipoDe.get(id), tipos), prioridad, config.empate);
+  function buscar(consulta, detalle = null) {
+    return desempatar(ajustarPorTipo(motor.buscar(consulta, detalle), (id) => tipoDe.get(id), tipos), prioridad, config.empate);
   }
 
   /**
@@ -412,8 +427,40 @@ export function crearResolver(datos, opciones = {}) {
     };
   }
 
+  /**
+   * Diagnóstico de una consulta con las mismas funciones que usa resolver(): ámbito y sus señales, términos
+   * (con su corrección), puntaje por campo de los mejores nodos y las señales contra los umbrales.
+   */
+  function explicar(consulta, { nodos: cuantos = 5 } = {}) {
+    const resultado = resolver(consulta);
+    const ambitoDe = clasificarAmbito(consulta, ambito);
+    const detalle = new Map();
+    const lista = buscar(consulta, detalle);
+    const porId = new Map(nodos.map((n) => [n.id, n]));
+    return {
+      consulta,
+      terminos: detalle.get('') ?? [],
+      ambito: ambitoDe,
+      zonas,
+      escala,
+      resultado,
+      respaldo: [...respaldo],
+      nodos: lista.slice(0, cuantos).map((r) => ({
+        id: r.id,
+        titulo: porId.get(r.id)?.titulo ?? r.id,
+        tipo: tipoDe.get(r.id),
+        puntaje: r.puntaje,
+        base: r.base ?? r.puntaje,
+        cobertura: r.cobertura,
+        campos: detalle.get(r.id)?.campos ?? {},
+        frase: detalle.get(r.id)?.frase ?? 0,
+      })),
+    };
+  }
+
   return {
     resolver,
+    explicar,
     buscar,
     terminos,
     escala,

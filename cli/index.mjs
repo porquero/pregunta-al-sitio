@@ -20,6 +20,8 @@ import { widgetAlDia } from './empaquetar.mjs';
 import { cobertura } from './cobertura.mjs';
 import { vocabulario, leerFuentes } from './vocabulario.mjs';
 import { leerSitio } from './contenido/leer.mjs';
+import { crearResolver } from '../src/motor/resolver.js';
+import { formatear, paraJson } from '../src/motor/explicar.js';
 import { paginaLocal, MARCA } from './documento.mjs';
 
 const AYUDA = `Uso: pregunta-al-sitio <comando> [carpeta] [opciones]
@@ -48,6 +50,12 @@ Comandos:
               --escribir            guarda el resultado en la clave config de sitio.yaml
               --max-falso-rechazo <n>  máximo de falso rechazo (0.05 o 5%; por defecto el objetivo, 5 %)
               --borradores
+  explicar  muestra por qué una consulta fue a una zona: términos, ámbito y sus señales, puntaje por campo,
+            señales contra los umbrales y la causa. Acepta varias consultas:
+              pregunta-al-sitio explicar <carpeta> "consulta uno" "consulta dos"
+              --json                imprime el diagnóstico como JSON
+              --indice <ruta>       usa un indice.json ya armado
+              --borradores          incluye los nodos en borrador
   cobertura lista las fuentes con línea URL: sin un nodo cuyo enlace sea esa URL
               --fuentes <carpeta>   carpeta de fuentes (por defecto fuentes/ junto a la carpeta)
               --normalizar          ignora ".html", "index.html" y la barra final al comparar
@@ -69,6 +77,7 @@ const OPCIONES = {
   preguntas: { type: 'string' },
   indice: { type: 'string' },
   json: { type: 'string' },
+  'json-explicar': { type: 'boolean', default: false },
   escribir: { type: 'boolean', default: false },
   nombre: { type: 'string' },
   sitio: { type: 'string' },
@@ -98,6 +107,18 @@ function indiceDe(dir, valores) {
 }
 
 const comandos = {
+  explicar(dir, v, consultas) {
+    if (!consultas.length) {
+      console.error('Falta la consulta: pregunta-al-sitio explicar <carpeta> "consulta"');
+      return 2;
+    }
+    const resolver = crearResolver(indiceDe(dir, v));
+    const diagnosticos = consultas.map((c) => resolver.explicar(c));
+    if (v['json-explicar']) console.log(JSON.stringify(diagnosticos.map(paraJson), null, 2));
+    else console.log(diagnosticos.map(formatear).join('\n\n'));
+    return 0;
+  },
+
   cobertura(dir, v) {
     const carpeta = v.fuentes ?? join(dir, '..', 'fuentes');
     const { fuentes, sinNodo } = cobertura(dir, carpeta, { normalizar: v.normalizar });
@@ -274,6 +295,8 @@ Comprobación sintética (título corto y primera keyword de cada nodo): ${s.aCo
 };
 
 export function main(argv = process.argv.slice(2)) {
+  // En `explicar`, --json es un interruptor (en evaluar recibe una ruta): se traduce antes de leer los argumentos.
+  if (argv[0] === 'explicar') argv = argv.map((a) => (a === '--json' ? '--json-explicar' : a));
   let parsed;
   try {
     parsed = parseArgs({ args: argv, options: OPCIONES, allowPositionals: true });
@@ -281,7 +304,7 @@ export function main(argv = process.argv.slice(2)) {
     console.error(e.message);
     return 2;
   }
-  const [comando, dir = '.'] = parsed.positionals;
+  const [comando, dir = '.', ...resto] = parsed.positionals;
   if (parsed.values.ayuda || !comando) {
     console.log(AYUDA);
     return comando || parsed.values.ayuda ? 0 : 2;
@@ -291,7 +314,7 @@ export function main(argv = process.argv.slice(2)) {
     return 2;
   }
   try {
-    return comandos[comando](dir, parsed.values);
+    return comandos[comando](dir, parsed.values, resto);
   } catch (e) {
     console.error(`ERROR  ${e.message}`);
     return 1;
