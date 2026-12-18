@@ -21,6 +21,7 @@ import { cobertura } from './cobertura.mjs';
 import { vocabulario, leerFuentes } from './vocabulario.mjs';
 import { leerSitio } from './contenido/leer.mjs';
 import { crearResolver } from '../src/motor/resolver.js';
+import { informeHuecos, PLANTILLAS } from './huecos-ambito.mjs';
 import { formatear, paraJson } from '../src/motor/explicar.js';
 import { paginaLocal, MARCA } from './documento.mjs';
 
@@ -50,6 +51,12 @@ Comandos:
               --escribir            guarda el resultado en la clave config de sitio.yaml
               --max-falso-rechazo <n>  máximo de falso rechazo (0.05 o 5%; por defecto el objetivo, 5 %)
               --borradores
+  ambito    busca huecos del detector de ámbito: preguntas de ejemplo de los nodos que irían a contacto y, para cada
+            keyword y título, las plantillas con fórmula genérica ("¿Qué es X?", "¿Cómo funciona X?"…) que el chat
+            trataría como conocimiento general sin buscar. Sugiere ambito.marcas. Muchos avisos son palabras
+            comunes: revisa y deja las palabras comunes en validar.ambito_ignorar. validar ya avisa de las
+            preguntas de ejemplo.
+              --borradores          incluye los nodos en borrador
   explicar  muestra por qué una consulta fue a una zona: términos, ámbito y sus señales, puntaje por campo,
             señales contra los umbrales y la causa. Acepta varias consultas:
               pregunta-al-sitio explicar <carpeta> "consulta uno" "consulta dos"
@@ -107,6 +114,23 @@ function indiceDe(dir, valores) {
 }
 
 const comandos = {
+  ambito(dir, v) {
+    const sitio = leerSitio(dir);
+    const { nodos } = indiceDe(dir, v);
+    const { huecos, preguntas } = informeHuecos(sitio, nodos);
+    console.log(`Preguntas de ejemplo de los nodos que irían a contacto: ${preguntas.length}`);
+    for (const h of preguntas) console.log(`  ${h.nodo}: "${h.pregunta}"  (${h.genericas.concat(h.excluir).map((x) => `«${x}»`).join(', ')})`);
+    console.log(`\nTérminos de nodo con plantilla genérica en ámbito general: ${huecos.length} (plantillas: ${PLANTILLAS.length})`);
+    for (const h of huecos) console.log(`  ${h.termino}  [${h.nodos.slice(0, 3).join(', ')}${h.nodos.length > 3 ? '…' : ''}]  ${h.consultas.length}/${PLANTILLAS.length}`);
+    if (huecos.length || preguntas.length) {
+      console.log(`
+Si un término es un tema propio del sitio, agrégalo a sitio.yaml > ambito.marcas.
+Si es una palabra común ("ayuda", "datos"), agrégalo a validar.ambito_ignorar para no verlo más.
+ambito.marcasDesdeNodos: true lo resuelve para todos, pero deja pasar preguntas de cultura general: mide con evaluar antes.`);
+    }
+    return 0;
+  },
+
   explicar(dir, v, consultas) {
     if (!consultas.length) {
       console.error('Falta la consulta: pregunta-al-sitio explicar <carpeta> "consulta"');

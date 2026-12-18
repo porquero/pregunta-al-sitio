@@ -17,6 +17,7 @@ import { leerSitio, leerNodos, nombresEnlazables, ESTADOS, FORMATOS } from './co
 import { idsEnlazados, textoVisible, ENLACE_MD, crearFiltroUrl, dominiosDe, dominioFrecuente, plegar } from './contenido/html.mjs';
 import { STOPWORDS, crearTerminos, normalizar, prepararDiccionario } from '../src/motor/normalizar.js';
 import { terminosGenericos } from '../src/motor/ambito.js';
+import { avisosHuecosAmbito } from './huecos-ambito.mjs';
 import { PESO_TIPO_MIN, PESO_TIPO_MAX } from '../src/motor/config.js';
 
 /** Claves admitidas en los objetos de una tarjeta. */
@@ -209,7 +210,7 @@ export function validarNodos(nodos, sitio = {}, erroresLectura = []) {
   avisos.push(...avisosGrafo([...porId.values()]), ...avisosAutoenlace([...porId.values()], sitio, filtroUrl));
   const tipos = revisarTipos(sitio.config?.tipos, [...porId.values()]);
   errores.push(...tipos.errores);
-  avisos.push(...tipos.avisos, ...avisosRepeticion([...porId.values()], sitio.diccionario), ...avisosAmbito(sitio, [...porId.values()]));
+  avisos.push(...tipos.avisos, ...avisosRepeticion([...porId.values()], sitio.diccionario), ...avisosAmbito(sitio, [...porId.values()]), ...avisosHuecosAmbito(sitio, [...porId.values()]));
   return { errores, avisos };
 }
 
