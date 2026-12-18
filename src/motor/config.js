@@ -10,6 +10,8 @@ export const MOTOR = {
 };
 
 // Umbrales de las zonas de confianza: T puntaje normalizado, C cobertura, M margen; a alta, m media.
+// Mu es opcional (no está por defecto): margen mínimo contra el segundo candidato para responder directo en
+// vez de "¿Te refieres a A o B?" cuando la consulta cae en la zona media. Lo elige `calibrar` si mejora.
 export const ZONAS = { Ta: 0.5, Ca: 0.5, Ma: 0, Tm: 0.3, Cm: 0.2 };
 
 // Zona media: cuántos nodos se ofrecen en "¿Te refieres a A o B?".

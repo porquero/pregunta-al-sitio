@@ -13,7 +13,7 @@ import { validarSitio } from './validar.mjs';
 import { evaluar, FACTOR_MOVIL } from './evaluacion/evaluar.mjs';
 import { calibrar } from './evaluacion/calibrar.mjs';
 import { cargarIndice, cargarPreguntas } from './evaluacion/datos.mjs';
-import { cumple, resumen, intervalos } from './evaluacion/metricas.mjs';
+import { cumple, resumen, intervalos, OBJETIVO } from './evaluacion/metricas.mjs';
 import { revisarPreguntas } from './evaluacion/preguntas.mjs';
 import { iniciarSitio, instalarSkill } from './iniciar.mjs';
 import { widgetAlDia } from './empaquetar.mjs';
@@ -316,6 +316,11 @@ ${fuentes.length} fuentes · ${r.total} candidatas · ${r.cubiertas.length} ya c
     console.log('motor', JSON.stringify(r.config.motor));
     console.log('zonas', JSON.stringify(r.config.zonas));
     console.log(`Escala del puntaje: ${r.escala.toFixed(2)}`);
+    console.log(
+      r.Mu
+        ? `Zona media con un candidato claro (Mu ${r.Mu}): responde directo cuando el segundo puntúa ${p(1 - r.Mu)} o menos del primero · pasan de media a alta: ${r.promovidas.validacion} en validación y ${r.promovidas.ajuste} en ajuste, ${p(r.promovidas.precision)} bien respondidas`
+        : `Zona media con un candidato claro (Mu): ningún valor responde bien lo que promovería (mínimo ${p(OBJETIVO.precisionAlta)}) o la fuga empeoraría; se mantiene "¿Te refieres a…?"`,
+    );
     console.log(`Ajuste (${r.ajuste.n}): ${resumen(r.ajuste.metricas)}`);
     console.log(`Validación (${r.validacion.n}): ${resumen(r.validacion.metricas)}`, cumple(r.validacion.metricas) ? '· cumple' : '· NO cumple');
     console.log(`\nCompromiso falso rechazo / fuga por umbral Cm (máximo de falso rechazo ${p(r.objetivo.falsoRechazo)}):`);

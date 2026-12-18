@@ -17,13 +17,14 @@ export function causaDe(e) {
   const sg = r.senales;
   const vuelta = r.vuelta === 1 ? ' (segunda vuelta, con nodos de respaldo)' : '';
   if (!e.nodos.length) return 'ningún nodo comparte términos con la consulta (puntaje 0)';
+  if (r.zona === 'alta' && sg.norm < u.Ta) return `zona alta${vuelta} por margen: norm ${n2(sg.norm)} < Ta ${n2(u.Ta)}, pero el margen ${n2(sg.margen)} ≥ Mu ${n2(u.Mu)} (el segundo candidato queda muy por debajo)`;
   if (r.zona === 'alta') return `zona alta${vuelta}: norm ${n2(sg.norm)} ≥ ${n2(u.Ta)}, cobertura ${n2(sg.cobertura)} ≥ ${n2(u.Ca)}, margen ${n2(sg.margen)} ≥ ${n2(u.Ma)}`;
   if (r.zona === 'media') {
     const falla = [];
     if (sg.norm < u.Ta) falla.push(`norm ${n2(sg.norm)} < Ta ${n2(u.Ta)}`);
     if (sg.cobertura < u.Ca) falla.push(`cobertura ${n2(sg.cobertura)} < Ca ${n2(u.Ca)}`);
     if (sg.margen < u.Ma) falla.push(`margen ${n2(sg.margen)} < Ma ${n2(u.Ma)}`);
-    return `zona media${vuelta}: ${falla.join(', ')}`;
+    return `zona media${vuelta}: ${falla.join(', ')}${u.Mu > 0 ? `; margen ${n2(sg.margen)} < Mu ${n2(u.Mu)}, no alcanza para responder directo` : ''}`;
   }
   if (r.zona === 'mixta') return 'zona mixta';
   const falla = [];
@@ -56,7 +57,7 @@ export function formatear(e) {
   }
   const sg = r.senales;
   const ok = (v, min) => (v >= min ? '≥' : '<');
-  l.push(`Señales: norm ${n2(sg.norm)} (Ta ${n2(u.Ta)} ${ok(sg.norm, u.Ta)}, Tm ${n2(u.Tm)} ${ok(sg.norm, u.Tm)}) · cobertura ${n2(sg.cobertura)} (Ca ${n2(u.Ca)}, Cm ${n2(u.Cm)}) · margen ${n2(sg.margen)} (Ma ${n2(u.Ma)})`);
+  l.push(`Señales: norm ${n2(sg.norm)} (Ta ${n2(u.Ta)} ${ok(sg.norm, u.Ta)}, Tm ${n2(u.Tm)} ${ok(sg.norm, u.Tm)}) · cobertura ${n2(sg.cobertura)} (Ca ${n2(u.Ca)}, Cm ${n2(u.Cm)}) · margen ${n2(sg.margen)} (Ma ${n2(u.Ma)}${u.Mu > 0 ? `, Mu ${n2(u.Mu)}` : ''})`);
   l.push(`Zona: ${r.zona}${r.vuelta === 1 ? ' (segunda vuelta)' : ''} → ${r.nodos.join(', ')}`);
   l.push(`Causa: ${causaDe(e)}`);
   return l.join('\n');

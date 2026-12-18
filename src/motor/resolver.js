@@ -304,12 +304,18 @@ export function desempatar(resultados, prioridad, empate) {
   return salida;
 }
 
-/** Zona según el ámbito y las señales. Es la misma regla que usa la calibración. */
+/**
+ * Zona según el ámbito y las señales. Es la misma regla que usa la calibración.
+ *
+ * Mu (opcional, entre 0 y 1): margen mínimo contra el segundo candidato para responder directo en la zona
+ * media. Con un solo candidato el margen es 1; si el segundo puntúa muy por debajo del primero, "¿Te
+ * refieres a A o B?" no ayuda y la consulta pasa de media a alta. Sin Mu (por defecto) no cambia nada.
+ */
 export function zonaDe(tipoAmbito, s, u) {
   if (tipoAmbito === 'general' || tipoAmbito === 'derivar') return 'baja';
   if (tipoAmbito === 'mixto') return 'mixta';
   if (s.norm >= u.Ta && s.cobertura >= u.Ca && s.margen >= u.Ma) return 'alta';
-  if (s.norm >= u.Tm && s.cobertura >= u.Cm) return 'media';
+  if (s.norm >= u.Tm && s.cobertura >= u.Cm) return u.Mu > 0 && s.margen >= u.Mu ? 'alta' : 'media';
   return 'baja';
 }
 

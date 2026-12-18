@@ -14,7 +14,7 @@
 import { crearBM25F, crearResolver, zonaVueltas, ajustarPorTipo, configDe } from '../../src/motor/resolver.js';
 import { crearTerminos } from '../../src/motor/normalizar.js';
 import { particion, esperaContacto, medibles } from './datos.mjs';
-import { metricas, OBJETIVO_CALIBRACION, avisosValidacion } from './metricas.mjs';
+import { metricas, OBJETIVO, OBJETIVO_CALIBRACION, avisosValidacion } from './metricas.mjs';
 
 export const GRILLA_MOTOR = [];
 for (const k1 of [0.9, 1.2, 1.6])
@@ -48,6 +48,9 @@ function compararClaves(a, b) {
 }
 
 export const GRILLA_CM = [0.2, 0.3, 0.4, 0.5];
+
+/** Margen mínimo para responder directo en la zona media (Mu). Sin Mu, la zona media no cambia. */
+export const GRILLA_MU = [1, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4];
 
 /**
  * Calibra motor y zonas. Devuelve { config, ajuste, validacion, escala, compromiso, objetivo }.
@@ -86,6 +89,13 @@ export function calibrar(datos, consultas, { objetivo: base = OBJETIVO_CALIBRACI
       return { c, d: zona === 'baja' ? { zona: 'contacto', lista: ['contacto'] } : { zona, lista: r.ordenes[vuelta] } };
     });
 
+  // Orden de preferencia de una configuración de zonas (mayor es mejor).
+  const claveDe = (m, mv) => {
+    const deficit =
+      Math.max(0, objetivo.precisionAlta - m.precisionAlta) + Math.max(0, m.fuga - objetivo.fuga) + Math.max(0, m.falsoRechazo - objetivo.falsoRechazo);
+    return [-Math.max(0, mv.falsoRechazo - objetivo.falsoRechazo), -deficit, m.aciertoTotal, m.top1, m.altas];
+  };
+
   let mejor = null;
   const porCm = new Map();
   const corridas = {};
@@ -104,17 +114,41 @@ export function calibrar(datos, consultas, { objetivo: base = OBJETIVO_CALIBRACI
               const u = { Ta, Ca, Ma, Tm, Cm };
               const m = metricas(aFilas(corridasAjuste, u));
               const mv = metricas(aFilas(corridasValidacion, u));
-              const deficit =
-                Math.max(0, objetivo.precisionAlta - m.precisionAlta) + Math.max(0, m.fuga - objetivo.fuga) + Math.max(0, m.falsoRechazo - objetivo.falsoRechazo);
-              const clave = [-Math.max(0, mv.falsoRechazo - objetivo.falsoRechazo), -deficit, m.aciertoTotal, m.top1, m.altas];
+              const clave = claveDe(m, mv);
               const candidato = { u, norma, clave, ajuste: m, validacion: mv };
               if (!mejor || compararClaves(clave, mejor.clave) > 0) mejor = candidato;
               if (!porCm.has(Cm) || compararClaves(clave, porCm.get(Cm).clave) > 0) porCm.set(Cm, candidato);
             }
   }
-  const zonas = mejor.u;
   const normaPorTerminos = mejor.norma;
   const { resolvedor, corridasAjuste, corridasValidacion } = corridas[normaPorTerminos];
+
+  // Mu: con los demás umbrales ya elegidos, se baja el margen mínimo mientras las consultas que pasan de media a
+  // alta (ajuste y validación juntas, para tener más casos) se respondan bien al menos con el objetivo de
+  // precisión de evaluar, la precisión en zona alta de cada partición no caiga bajo ese objetivo y la fuga y el
+  // falso rechazo no empeoren. Cada Mu más bajo promueve un conjunto mayor, así que se corta en el primero que
+  // falla. Sin ninguno válido, no hay Mu: la zona media sigue como antes.
+  const filasConMu = (u) => ({ ajuste: aFilas(corridasAjuste, u), validacion: aFilas(corridasValidacion, u) });
+  const sinMu = filasConMu(mejor.u);
+  const sinMuMetricas = { ajuste: metricas(sinMu.ajuste), validacion: metricas(sinMu.validacion) };
+  const promovidasDe = (con, particion) => con[particion].filter((f, i) => sinMu[particion][i].d.zona === 'media' && f.d.zona === 'alta');
+  const acierta = (f) => f.c.esperado.includes(f.d.lista[0]);
+  let elegidoMu = { u: mejor.u, Mu: null, promovidas: { ajuste: 0, validacion: 0, precision: null } };
+  for (const Mu of GRILLA_MU) {
+    const u = { ...mejor.u, Mu };
+    const con = filasConMu(u);
+    const lista = { ajuste: promovidasDe(con, 'ajuste'), validacion: promovidasDe(con, 'validacion') };
+    const total = lista.ajuste.length + lista.validacion.length;
+    if (!total) continue;
+    const precision = [...lista.ajuste, ...lista.validacion].filter(acierta).length / total;
+    const sano = ['ajuste', 'validacion'].every((k) => {
+      const m = metricas(con[k]);
+      return m.precisionAlta >= Math.min(sinMuMetricas[k].precisionAlta, OBJETIVO.precisionAlta) - 1e-9 && m.fuga <= sinMuMetricas[k].fuga + 1e-9 && m.falsoRechazo <= sinMuMetricas[k].falsoRechazo + 1e-9;
+    });
+    if (precision < OBJETIVO.precisionAlta || !sano) break;
+    elegidoMu = { u, Mu, promovidas: { ajuste: lista.ajuste.length, validacion: lista.validacion.length, precision } };
+  }
+  const zonas = elegidoMu.u;
   const config = { ...datos.config, motor, zonas, normaPorTerminos };
   const metricasAjuste = metricas(aFilas(corridasAjuste, zonas));
   const metricasValidacion = metricas(aFilas(corridasValidacion, zonas));
@@ -124,6 +158,8 @@ export function calibrar(datos, consultas, { objetivo: base = OBJETIVO_CALIBRACI
     escala: resolvedor.escala,
     ajuste: { n: ajuste.length, metricas: metricasAjuste },
     validacion: { n: validacion.length, metricas: metricasValidacion },
+    Mu: elegidoMu.Mu,
+    promovidas: elegidoMu.promovidas,
     avisos: avisosValidacion(metricasAjuste, metricasValidacion),
     sintetica: comprobacionSintetica({ ...datos, config }),
     compromiso: GRILLA_CM.filter((Cm) => porCm.has(Cm)).map((Cm) => {

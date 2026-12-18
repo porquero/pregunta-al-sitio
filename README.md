@@ -254,7 +254,7 @@ vocabulario:
 config:
   # Los escribe `calibrar --escribir`:
   motor: { k1: 1.6, pesos: { titulo: 2, preguntas: 1.5, keywords: 3, sinonimos: 2 }, similitudMin: 0.5, frase: 0.5, tfLog: [] }
-  zonas: { Ta: 0.5, Ca: 0.5, Ma: 0, Tm: 0.3, Cm: 0.2 }
+  zonas: { Ta: 0.5, Ca: 0.5, Ma: 0, Tm: 0.3, Cm: 0.2 }   # Mu: opcional, ver "Zona media con un candidato claro"
   normaPorTerminos: true          # consultas de una o dos palabras con escala proporcional
   # Los escribes tú; calibrar los conserva:
   opcionesMedia: 2                # opciones en "¿Te refieres a A o B?"
@@ -277,6 +277,23 @@ cada uno. **Por defecto está apagada**: en xPlaya, con ella, la fuga de la vali
 términos con nodos que mencionan esas tecnologías. Actívala solo si los nodos usan vocabulario propio del
 sitio, y mide con `evaluar`; para un hueco puntual es más seguro agregar la palabra a `ambito.marcas`.
 `pregunta-al-sitio explicar` muestra qué marca de nodo decidió.
+
+### Zona media con un candidato claro (`Mu`)
+
+Cuando una consulta cae en la zona media pero hay un solo candidato (o el segundo puntúa muy por debajo del
+primero), "¿Te refieres a A o B?" no ayuda. `config.zonas.Mu` (0 a 1, opcional) es el margen mínimo contra el
+segundo candidato para responder directo: el margen es `(primero − segundo) / primero`, y vale 1 con un solo
+candidato. Con `Mu: 0.8`, una consulta de zona media cuyo segundo candidato puntúa 20 % o menos del primero pasa a
+zona alta y responde el primer nodo. Sin `Mu` (por defecto) nada cambia. Solo mueve consultas que ya están en
+zona media: no toca las de zona baja ni el ámbito.
+
+`calibrar` prueba `Mu` con los umbrales ya elegidos y lo escribe solo si las consultas que pasan de media a alta
+se responden bien al menos con el objetivo de precisión (95 %, ajuste y validación juntos), la precisión en zona
+alta no baja de ese objetivo y la fuga y el falso rechazo no empeoran. Informa cuántas pasan en cada partición.
+En xPlaya, con la configuración escrita en su `sitio.yaml`, `Mu: 0.8` pasaba 14 consultas de validación de media
+a alta sin errores (precisión en alta 96,2 % → 97,0 %, fuga 0 %); con los parámetros de motor que elige `calibrar`
+una consulta de ajuste ("chao" → saludo) quedaba mal respondida, así que no lo escribió. Se puede fijar a mano si
+lo mides con `evaluar`. `explicar` muestra cuándo una consulta es alta "por margen".
 
 ### Prioridad por tipo de nodo
 
