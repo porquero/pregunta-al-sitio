@@ -244,6 +244,7 @@ ambito:
   genericas: [que es, como funciona, que hora es]   # cultura general: va a contacto
   derivar: [busco empleo, precio sistema]           # temas que el chat no responde
   excluir_si: [clima, horoscopo]                    # temas ajenos: sin marca, la consulta es general
+  marcasDesdeNodos: false                           # true: los términos de los nodos cuentan como marca (ver abajo)
 
 vocabulario:
   ignorar: [debera, anexo]        # palabras frecuentes de las fuentes que no necesitan nodo
@@ -264,6 +265,16 @@ config:
 `derivar` y `excluir_si` además se comparan por términos con el diccionario aplicado: con
 `cuanto cuesta: precio`, la entrada `precio sistema` también detecta "¿cuánto cuesta un sistema?". Detalle
 en [guia-contenido/referencia/ambito-y-diccionario.md](guia-contenido/referencia/ambito-y-diccionario.md).
+
+`ambito.marcasDesdeNodos: true` hace que los términos de `titulo`, `keywords` y `sinonimos` de los nodos
+cuenten como marcas cuando la consulta lleva una fórmula genérica: "¿cómo funcionan las fórmulas?" es del
+sitio si algún nodo habla de fórmulas, sin agregar la palabra a `ambito.marcas`. Los términos presentes en
+muchos nodos (20 % o más, al menos 4) y los de `marcasDesdeNodos_excluir` no cuentan, y `validar` avisa de
+cada uno. **Por defecto está apagada**: en xPlaya, con ella, la fuga de la validación pasó de 0 % a 69,2 %
+(top-3 96,6 % → 97,5 %, falso rechazo 1,7 % → 0,9 %), porque "¿Qué es un hosting?" o "¿Qué es PHP?" comparten
+términos con nodos que mencionan esas tecnologías. Actívala solo si los nodos usan vocabulario propio del
+sitio, y mide con `evaluar`; para un hueco puntual es más seguro agregar la palabra a `ambito.marcas`.
+`pregunta-al-sitio explicar` muestra qué marca de nodo decidió.
 
 ### Prioridad por tipo de nodo
 

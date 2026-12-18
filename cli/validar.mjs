@@ -16,6 +16,7 @@
 import { leerSitio, leerNodos, nombresEnlazables, ESTADOS, FORMATOS } from './contenido/leer.mjs';
 import { idsEnlazados, textoVisible, ENLACE_MD, crearFiltroUrl, dominiosDe, dominioFrecuente, plegar } from './contenido/html.mjs';
 import { STOPWORDS, crearTerminos, normalizar, prepararDiccionario } from '../src/motor/normalizar.js';
+import { terminosGenericos } from '../src/motor/ambito.js';
 import { PESO_TIPO_MIN, PESO_TIPO_MAX } from '../src/motor/config.js';
 
 /** Claves admitidas en los objetos de una tarjeta. */
@@ -208,7 +209,7 @@ export function validarNodos(nodos, sitio = {}, erroresLectura = []) {
   avisos.push(...avisosGrafo([...porId.values()]), ...avisosAutoenlace([...porId.values()], sitio, filtroUrl));
   const tipos = revisarTipos(sitio.config?.tipos, [...porId.values()]);
   errores.push(...tipos.errores);
-  avisos.push(...tipos.avisos, ...avisosRepeticion([...porId.values()], sitio.diccionario), ...avisosAmbito(sitio));
+  avisos.push(...tipos.avisos, ...avisosRepeticion([...porId.values()], sitio.diccionario), ...avisosAmbito(sitio, [...porId.values()]));
   return { errores, avisos };
 }
 
@@ -330,7 +331,7 @@ export function avisosRepeticion(nodos, diccionario = {}) {
  * por términos con el diccionario). Si una fórmula genérica contiene una variante del diccionario y la
  * lista no trae la forma canónica, el visitante que escribe la canónica no calza.
  */
-export function avisosAmbito(sitio) {
+export function avisosAmbito(sitio, nodos = []) {
   const { mapa } = prepararDiccionario(sitio.diccionario ?? {});
   const avisos = [];
   for (const clave of ['genericas']) {
@@ -344,6 +345,13 @@ export function avisosAmbito(sitio) {
           break;
         }
       }
+    }
+  }
+  if (sitio.ambito?.marcasDesdeNodos === true) {
+    // Términos de nodo demasiado repartidos: no cuentan como marca, así que "¿qué es X?" con ellos va a contacto.
+    const terminos = crearTerminos(sitio.diccionario ?? {});
+    for (const g of terminosGenericos(nodos, terminos)) {
+      avisos.push(`sitio.yaml: ambito.marcasDesdeNodos excluye '${g.termino}' como marca: aparece en ${g.nodos.length} nodos (${g.nodos.slice(0, 4).join(', ')}${g.nodos.length > 4 ? '…' : ''}); si de verdad identifica al sitio, agrégalo a ambito.marcas`);
     }
   }
   return avisos;

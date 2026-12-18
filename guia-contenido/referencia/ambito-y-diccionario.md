@@ -44,6 +44,8 @@ necesidad del visitante ("tengo mis pedidos en Excel") se trate como consulta so
 | `derivar_salvo` | palabras que anulan `derivar` | "se cayó mi sitio web" no se deriva si `sitio web` está en `derivar` y `cayo` en `derivar_salvo` |
 | `excluir_si` | palabras de temas ajenos al sitio (`clima`, `horoscopo`, `futbol`) | sin una marca, la consulta es general aunque comparta otra palabra con un nodo |
 | `palabras_clave_max` | número (3) | una consulta corta con una keyword del catálogo ("hosting") es sobre el sitio |
+| `marcasDesdeNodos` | `true` / `false` (false) | los términos de titulo, keywords y sinonimos de los nodos cuentan como marca ante una fórmula genérica. Apagada por defecto: en xPlaya subía la fuga de 0 % a 69 %. Si la activas, mide con `evaluar` |
+| `marcasDesdeNodos_excluir` | lista | términos de nodo que no deben contar como marca. Los que están en 20 % o más de los nodos (mínimo 4) se excluyen solos y `validar` lo avisa |
 
 Ajustes habituales:
 
