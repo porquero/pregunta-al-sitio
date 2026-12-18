@@ -278,6 +278,32 @@ términos con nodos que mencionan esas tecnologías. Actívala solo si los nodos
 sitio, y mide con `evaluar`; para un hueco puntual es más seguro agregar la palabra a `ambito.marcas`.
 `pregunta-al-sitio explicar` muestra qué marca de nodo decidió.
 
+### Objetivo del sitio: falso rechazo, fuga y peso
+
+Los objetivos de `evaluar` (falso rechazo ≤ 5 %, fuga ≤ 3 %) y de `calibrar` son los mismos para todos los sitios, pero
+no todos valoran igual rechazar a un visitante que dejar pasar una pregunta ajena. Se declaran en `sitio.yaml`:
+
+```yaml
+validar:
+  objetivo:
+    falso_rechazo_max: 0.03   # máximo de visitantes del sitio que terminan en contacto (por defecto 5 %)
+    fuga_max: 0.15            # máximo de preguntas de cultura general que el chat responde (por defecto 3 %)
+    peso_fuga: 0.25           # costo = falso rechazo + peso_fuga × fuga (por defecto 1)
+```
+
+`evaluar` juzga "cumple" con esos máximos, y `calibrar` elige los umbrales: primero respeta los máximos y luego
+**minimiza el costo ponderado**; la tabla de compromiso por umbral `Cm` lo muestra. `--peso-fuga` lo cambia por
+una corrida. Sin `peso_fuga`, `calibrar` mantiene su criterio de siempre (acierto total). `validar` da error si un
+valor está fuera de rango. Con peso bajo y `fuga_max` más amplio, `calibrar` acepta umbrales más abiertos que
+rechazan menos al visitante; la fuga de cultura general la contiene sobre todo el detector de ámbito, así que el
+efecto de los umbrales suele ser moderado (en xPlaya, con `peso_fuga: 0.1`, el falso rechazo de ajuste bajó de 2,9 % a
+2,3 % sin cambiar la fuga ni la validación).
+
+`evaluar` lee por separado a los **visitantes** del sitio y a las consultas **adversarias o curiosas** (`ajena` y
+`fuera`: ruido y temas que el sitio no responde): el resumen y los errores de validación se dividen, y de las
+adversarias se informa cuántas el chat respondió con un nodo. Léelas aparte: una adversaria respondida no mueve el
+falso rechazo.
+
 ### Zona media con un candidato claro (`Mu`)
 
 Cuando una consulta cae en la zona media pero hay un solo candidato (o el segundo puntúa muy por debajo del
@@ -417,7 +443,7 @@ El detalle de cada campo, del diccionario, del ámbito y del set de preguntas es
 | `ambito <carpeta>` | busca huecos del detector de ámbito: preguntas de ejemplo de los nodos que irían a contacto sin buscar (`validar` ya las avisa, sin falsos avisos) y, para cada keyword y título, las plantillas "¿Qué es X?", "¿Cómo funciona X?", "¿Cómo funcionan los X?" y "¿Para qué sirve X?" que se tratarían como conocimiento general. Sugiere `ambito.marcas`; las palabras comunes van en `validar.ambito_ignorar`. Es una lista para revisar, no un criterio de error |
 | `explicar <carpeta> "consulta" …` | diagnostica por qué una o varias consultas fueron a una zona: términos (con su corrección), ámbito y las señales que lo decidieron, puntaje BM25F por campo de los mejores nodos, señales `norm`/cobertura/margen contra los umbrales y la causa en una frase. `--json` para la salida completa; acepta `--indice` y `--borradores` |
 | `evaluar <carpeta>` | revisa `preguntas.yaml` y mide el chat: métricas con intervalo de confianza (Wilson 95 %), por familia (oferta y contenido) si hay `config.tipos`, y errores de ajuste y de validación |
-| `calibrar <carpeta> --escribir [--max-falso-rechazo 5%]` | elige parámetros y umbrales del buscador y los guarda en `sitio.yaml` (conserva `tipos` y `opcionesMedia`); muestra el compromiso entre falso rechazo y fuga por umbral y cuántos títulos y keywords sueltos terminan en contacto |
+| `calibrar <carpeta> --escribir [--max-falso-rechazo 5%] [--peso-fuga 0.25]` | elige parámetros y umbrales del buscador y los guarda en `sitio.yaml` (conserva `tipos` y `opcionesMedia`); usa el objetivo de `validar.objetivo`; muestra el compromiso entre falso rechazo y fuga por umbral, con el costo ponderado, y cuántos títulos y keywords sueltos terminan en contacto |
 | `cobertura <carpeta> --fuentes <fuentes> [--normalizar]` | lista las fuentes con línea `URL:` sin un nodo cuyo `enlace` sea esa URL; sale con 1 si hay. `--normalizar` ignora `.html` e `index.html` |
 | `vocabulario <carpeta> --fuentes <fuentes> [--min 5] [--min-fuentes 2] [--excluir <glob>]` | lista las palabras y frases de dos palabras ("campo calculado", "reglas de selección") frecuentes en las fuentes, ordenadas por **número de fuentes distintas** (la frecuencia bruta solo desempata). Descarta bloques de código, identificadores (CamelCase, snake_case, rutas, `::`, `()`), tablas de rutas, palabras comunes del español y las que están en la mitad de las fuentes o más. Separa: *sin resultado* (contenido por agregar; el comando sale con 1), *responde solo en frase* (la palabra sola va a contacto, pero una frase que la contiene responde), *ya cubierta* (`--cubiertas` la lista) y *técnicas* (inglés de código, aparte). Las fuentes no públicas se excluyen con `vocabulario.fuentes_excluir` o `--excluir`; las administrativas van en `vocabulario.ignorar` y las técnicas propias en `vocabulario.tecnicas` |
 

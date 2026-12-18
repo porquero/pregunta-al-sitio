@@ -79,6 +79,46 @@ export const OBJETIVO = { top3: 0.9, precisionAlta: 0.95, fuga: 0.03, falsoRecha
  */
 export const OBJETIVO_CALIBRACION = { ...OBJETIVO, precisionAlta: 0.99 };
 
+/** Consultas que prueban al chat más que lo usan: ruido (ajena) y temas que el sitio no responde (fuera). */
+export const ADVERSARIAS = ['ajena', 'fuera'];
+export const esAdversaria = (c) => ADVERSARIAS.includes(c.tipo);
+
+/** Costo de una configuración: falso rechazo más fuga ponderada. peso 1 las cuenta igual; menos, perdona la fuga. */
+export const costo = (m, pesoFuga = 1) => m.falsoRechazo + pesoFuga * m.fuga;
+
+/**
+ * Objetivo del sitio: sitio.yaml > validar > objetivo { falso_rechazo_max, fuga_max, peso_fuga }. Lo que falte
+ * toma `base`. pesoFuga queda sin definir si el sitio no lo declara: la calibración usa entonces su criterio de siempre.
+ */
+export function objetivoDeSitio(sitio = {}, base = OBJETIVO) {
+  const o = sitio?.validar?.objetivo ?? {};
+  const num = (v) => (v === undefined || v === null || v === '' ? undefined : Number(String(v).replace('%', '').replace(',', '.')) / (String(v).includes('%') ? 100 : 1));
+  const salida = { ...base };
+  if (num(o.falso_rechazo_max) !== undefined) salida.falsoRechazo = num(o.falso_rechazo_max);
+  if (num(o.fuga_max) !== undefined) salida.fuga = num(o.fuga_max);
+  if (o.peso_fuga !== undefined && o.peso_fuga !== null) salida.pesoFuga = Number(o.peso_fuga);
+  return salida;
+}
+
+/** Errores de sitio.yaml > validar > objetivo: valores fuera de rango o desconocidos. */
+export function erroresObjetivo(sitio = {}) {
+  const o = sitio?.validar?.objetivo;
+  if (o === undefined || o === null) return [];
+  if (typeof o !== 'object' || Array.isArray(o)) return ['sitio.yaml: validar.objetivo debe ser un objeto { falso_rechazo_max, fuga_max, peso_fuga }'];
+  const errores = [];
+  for (const clave of Object.keys(o)) {
+    if (!['falso_rechazo_max', 'fuga_max', 'peso_fuga'].includes(clave)) errores.push(`sitio.yaml: validar.objetivo.${clave} no existe (falso_rechazo_max, fuga_max, peso_fuga)`);
+  }
+  const parcial = objetivoDeSitio(sitio);
+  for (const [clave, valor] of [['falso_rechazo_max', parcial.falsoRechazo], ['fuga_max', parcial.fuga]]) {
+    if (clave in o && !(valor >= 0 && valor <= 1)) errores.push(`sitio.yaml: validar.objetivo.${clave} debe estar entre 0 y 1 (0.05 o 5%), no ${JSON.stringify(o[clave])}`);
+  }
+  if ('peso_fuga' in o && !(Number(o.peso_fuga) >= 0 && Number(o.peso_fuga) <= 10)) {
+    errores.push(`sitio.yaml: validar.objetivo.peso_fuga debe estar entre 0 y 10, no ${JSON.stringify(o.peso_fuga)}`);
+  }
+  return errores;
+}
+
 export const cumple = (m, o = OBJETIVO) =>
   m.top3 >= o.top3 && m.precisionAlta >= o.precisionAlta && m.fuga <= o.fuga && m.falsoRechazo <= o.falsoRechazo;
 

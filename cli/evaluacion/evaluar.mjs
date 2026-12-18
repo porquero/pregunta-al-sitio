@@ -6,7 +6,7 @@ import { gzipSync } from 'node:zlib';
 import { performance } from 'node:perf_hooks';
 import { crearResolver, zonaDe, pesoTipo } from '../../src/motor/resolver.js';
 import { particion, esperaContacto, medibles, SIN_METRICAS } from './datos.mjs';
-import { metricas, filasDe, avisosValidacion } from './metricas.mjs';
+import { metricas, filasDe, avisosValidacion, esAdversaria } from './metricas.mjs';
 
 /**
  * Familia de una consulta según los nodos que espera: respaldo si todos son de un tipo de respaldo o con
@@ -73,6 +73,20 @@ export function evaluar(datos, todas, { medicion = true } = {}) {
   const segundaVuelta = r.respaldo.size
     ? { validacion: filasV.filter((f) => f.res.vuelta === 1).length, ajuste: filasA.filter((f) => f.res.vuelta === 1).length }
     : null;
+  // Visitantes del sitio frente a consultas adversarias o curiosas (ajena, fuera): se leen por separado.
+  const adversariasV = filasV.filter((f) => esAdversaria(f.c));
+  const respondeConNodo = (f) => (f.d.zona === 'alta' || f.d.zona === 'media') && f.d.lista[0] !== 'contacto';
+  const adversarias = {
+    n: adversariasV.length,
+    respondidas: adversariasV.filter(respondeConNodo).length,
+    porTipo: Object.fromEntries(
+      ['ajena', 'fuera'].map((t) => {
+        const fs = adversariasV.filter((f) => f.c.tipo === t);
+        return [t, { n: fs.length, respondidas: fs.filter(respondeConNodo).length }];
+      }),
+    ),
+  };
+  const visitantes = metricas(filasV.filter((f) => !esAdversaria(f.c)));
   const validacionM = metricas(filasV);
   const ajusteM = metricas(filasA);
   return {
@@ -82,6 +96,8 @@ export function evaluar(datos, todas, { medicion = true } = {}) {
     tamanos: { ajuste: ajuste.length, validacion: validacion.length, seguimiento: seguimiento.length },
     seguimiento: { n: seguimiento.length, acierto: filasS.filter((f) => !esError(f)).length / (seguimiento.length || 1), errores: filasS.filter(esError).map((f) => ({ ...detalle(f), contexto: f.c.contexto })) },
     validacion: validacionM,
+    visitantes,
+    adversarias,
     ajuste: ajusteM,
     avisos: avisosValidacion(ajusteM, validacionM),
     porFamilia,

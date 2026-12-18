@@ -183,6 +183,11 @@ Reglas de esta etapa:
 - Cuando el contenido esté estable, `calibrar --escribir` y `evaluar` de nuevo. `calibrar` muestra el
   compromiso entre falso rechazo y fuga para cada umbral `Cm`; si la persona prefiere rechazar menos,
   usa `--max-falso-rechazo` (por ejemplo `3%`).
+- Si el sitio valora más al visitante que adhiere que frenar a quien intenta romper el chat, declara en
+  `sitio.yaml > validar > objetivo` `falso_rechazo_max`, `fuga_max` y `peso_fuga` (1 por defecto; 0.25 para
+  priorizar al visitante). `calibrar` respeta los máximos y minimiza `falso rechazo + peso_fuga × fuga`.
+  Lee `evaluar` por separado para los **visitantes** y para las consultas `ajena` y `fuera`: una adversaria
+  respondida no es falso rechazo ni cuenta en la fuga; revisa si la respuesta es una que el sitio quiere dar.
 - Las consultas `seguimiento` no entran en las métricas: `evaluar` informa su acierto aparte.
 - Lee los intervalos de confianza: con menos de 100 consultas de validación, una diferencia de 2 o 3
   puntos es ruido. Si `evaluar` avisa de sobreajuste (ajuste más de 8 puntos sobre validación), deja de

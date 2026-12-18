@@ -59,6 +59,13 @@ validar:
     max: 12
   # Expresiones regulares propias del sitio: { patron, mensaje, nivel: error | aviso, campo, sensible }.
   reglas: []
+  # Qué le importa más al sitio (lo usan evaluar y calibrar). Sin esto: falso rechazo 5 %, fuga 3 %, peso 1.
+  # peso_fuga: 1 cuenta igual rechazar a un visitante que dejar pasar una pregunta ajena; 0.25 prioriza al
+  # visitante que sí adhiere al sitio (sitios sin preocupación por quien intenta romper el chat).
+  # objetivo:
+  #   falso_rechazo_max: 0.05
+  #   fuga_max: 0.03
+  #   peso_fuga: 1
 
 # Sinónimos del sitio: variante → forma canónica. Se suman a la base del motor (whatsapp, correo, gratis…).
 # Úsalo para jerga, siglas y productos que el visitante escribe distinto de como los nombra el sitio.

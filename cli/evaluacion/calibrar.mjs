@@ -14,7 +14,7 @@
 import { crearBM25F, crearResolver, zonaVueltas, ajustarPorTipo, configDe } from '../../src/motor/resolver.js';
 import { crearTerminos } from '../../src/motor/normalizar.js';
 import { particion, esperaContacto, medibles } from './datos.mjs';
-import { metricas, OBJETIVO, OBJETIVO_CALIBRACION, avisosValidacion } from './metricas.mjs';
+import { metricas, costo, OBJETIVO, OBJETIVO_CALIBRACION, avisosValidacion } from './metricas.mjs';
 
 export const GRILLA_MOTOR = [];
 for (const k1 of [0.9, 1.2, 1.6])
@@ -49,6 +49,21 @@ function compararClaves(a, b) {
 
 export const GRILLA_CM = [0.2, 0.3, 0.4, 0.5];
 
+/**
+ * Preferencia entre configuraciones de zonas (la mayor gana; compara en orden). m: métricas de ajuste, mv: de
+ * validación. Primero el falso rechazo de validación sobre su máximo, luego el déficit contra el objetivo
+ * (precisión alta, fuga y falso rechazo de ajuste). Con `pesoFuga` definido, sigue el costo ponderado
+ * falso rechazo + pesoFuga × fuga (menor es mejor); sin él, el acierto total, como siempre. Al final, top-1 y
+ * la proporción de respuestas directas.
+ */
+export function claveZonas(m, mv, objetivo, pesoFuga) {
+  const deficit =
+    Math.max(0, objetivo.precisionAlta - m.precisionAlta) + Math.max(0, m.fuga - objetivo.fuga) + Math.max(0, m.falsoRechazo - objetivo.falsoRechazo);
+  const clave = [-Math.max(0, mv.falsoRechazo - objetivo.falsoRechazo), -deficit];
+  if (pesoFuga !== undefined) clave.push(-costo(m, pesoFuga));
+  return [...clave, m.aciertoTotal, m.top1, m.altas];
+}
+
 /** Margen mínimo para responder directo en la zona media (Mu). Sin Mu, la zona media no cambia. */
 export const GRILLA_MU = [1, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4];
 
@@ -56,7 +71,7 @@ export const GRILLA_MU = [1, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4];
  * Calibra motor y zonas. Devuelve { config, ajuste, validacion, escala, compromiso, objetivo }.
  * maxFalsoRechazo reemplaza el objetivo de falso rechazo (por defecto el de OBJETIVO, 5 %).
  */
-export function calibrar(datos, consultas, { objetivo: base = OBJETIVO_CALIBRACION, maxFalsoRechazo = null } = {}) {
+export function calibrar(datos, consultas, { objetivo: base = OBJETIVO_CALIBRACION, maxFalsoRechazo = null, pesoFuga = base.pesoFuga } = {}) {
   const objetivo = maxFalsoRechazo === null ? base : { ...base, falsoRechazo: maxFalsoRechazo };
   const { ajuste, validacion } = particion(medibles(consultas));
   const terminos = crearTerminos(datos.diccionario ?? {});
@@ -90,11 +105,7 @@ export function calibrar(datos, consultas, { objetivo: base = OBJETIVO_CALIBRACI
     });
 
   // Orden de preferencia de una configuración de zonas (mayor es mejor).
-  const claveDe = (m, mv) => {
-    const deficit =
-      Math.max(0, objetivo.precisionAlta - m.precisionAlta) + Math.max(0, m.fuga - objetivo.fuga) + Math.max(0, m.falsoRechazo - objetivo.falsoRechazo);
-    return [-Math.max(0, mv.falsoRechazo - objetivo.falsoRechazo), -deficit, m.aciertoTotal, m.top1, m.altas];
-  };
+  const claveDe = (m, mv) => claveZonas(m, mv, objetivo, pesoFuga);
 
   let mejor = null;
   const porCm = new Map();
@@ -164,9 +175,10 @@ export function calibrar(datos, consultas, { objetivo: base = OBJETIVO_CALIBRACI
     sintetica: comprobacionSintetica({ ...datos, config }),
     compromiso: GRILLA_CM.filter((Cm) => porCm.has(Cm)).map((Cm) => {
       const c = porCm.get(Cm);
-      const resumir = (m) => ({ falsoRechazo: m.falsoRechazo, fuga: m.fuga, precisionAlta: m.precisionAlta, aciertoTotal: m.aciertoTotal });
+      const resumir = (m) => ({ falsoRechazo: m.falsoRechazo, fuga: m.fuga, precisionAlta: m.precisionAlta, aciertoTotal: m.aciertoTotal, costo: costo(m, pesoFuga ?? 1) });
       return { Cm, zonas: c.u, ajuste: resumir(c.ajuste), validacion: resumir(c.validacion), elegido: c === mejor };
     }),
     objetivo,
+    pesoFuga: pesoFuga ?? null,
   };
 }

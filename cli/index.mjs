@@ -13,7 +13,7 @@ import { validarSitio } from './validar.mjs';
 import { evaluar, FACTOR_MOVIL } from './evaluacion/evaluar.mjs';
 import { calibrar } from './evaluacion/calibrar.mjs';
 import { cargarIndice, cargarPreguntas } from './evaluacion/datos.mjs';
-import { cumple, resumen, intervalos, OBJETIVO } from './evaluacion/metricas.mjs';
+import { cumple, resumen, intervalos, objetivoDeSitio, OBJETIVO, OBJETIVO_CALIBRACION, esAdversaria } from './evaluacion/metricas.mjs';
 import { revisarPreguntas } from './evaluacion/preguntas.mjs';
 import { iniciarSitio, instalarSkill } from './iniciar.mjs';
 import { widgetAlDia } from './empaquetar.mjs';
@@ -50,6 +50,8 @@ Comandos:
               --preguntas <ruta>
               --escribir            guarda el resultado en la clave config de sitio.yaml
               --max-falso-rechazo <n>  máximo de falso rechazo (0.05 o 5%; por defecto el objetivo, 5 %)
+              --peso-fuga <n>       peso de la fuga frente al falso rechazo al elegir umbrales (1; menos la perdona)
+              Objetivo del sitio: sitio.yaml > validar > objetivo { falso_rechazo_max, fuga_max, peso_fuga }.
               --borradores
   ambito    busca huecos del detector de ámbito: preguntas de ejemplo de los nodos que irían a contacto y, para cada
             keyword y título, las plantillas con fórmula genérica ("¿Qué es X?", "¿Cómo funciona X?"…) que el chat
@@ -103,6 +105,7 @@ const OPCIONES = {
   largo: { type: 'string' },
   'max-falso-rechazo': { type: 'string' },
   'min-fuentes': { type: 'string' },
+  'peso-fuga': { type: 'string' },
   max: { type: 'string' },
   excluir: { type: 'string', multiple: true },
   'sin-frases': { type: 'boolean', default: false },
@@ -117,6 +120,15 @@ function porcentaje(texto) {
   const n = Number(String(texto).replace('%', '').replace(',', '.').trim());
   if (!Number.isFinite(n) || n < 0) throw new Error(`valor inválido: ${texto}`);
   return String(texto).includes('%') || n > 1 ? n / 100 : n;
+}
+
+/** Objetivo de calidad del sitio (sitio.yaml > validar > objetivo) sobre `base`. Sin sitio.yaml, el de siempre. */
+function objetivoDe(dir, base = OBJETIVO) {
+  try {
+    return objetivoDeSitio(leerSitio(dir), base);
+  } catch {
+    return base;
+  }
 }
 
 function indiceDe(dir, valores) {
@@ -274,11 +286,20 @@ ${fuentes.length} fuentes · ${r.total} candidatas · ${r.cubiertas.length} ya c
     if (revision.errores.length) return 1;
     if (revision.avisos.length) console.log('');
     const s = evaluar(datos, consultas);
+    const objetivo = objetivoDe(dir);
+    const propio = objetivo.falsoRechazo !== OBJETIVO.falsoRechazo || objetivo.fuga !== OBJETIVO.fuga;
     console.log(`Índice ${s.version} · ${datos.nodos.length} nodos · ajuste ${s.tamanos.ajuste} · validación ${s.tamanos.validacion}\n`);
-    console.log(`Validación: ${resumen(s.validacion)}`, cumple(s.validacion) ? '· cumple' : '· NO cumple');
+    if (propio) console.log(`Objetivo del sitio: falso rechazo ≤ ${p(objetivo.falsoRechazo)} · fuga ≤ ${p(objetivo.fuga)}\n`);
+    console.log(`Validación: ${resumen(s.validacion)}`, cumple(s.validacion, objetivo) ? '· cumple' : '· NO cumple');
     console.log(`Ajuste:     ${resumen(s.ajuste)}`);
     console.log(`Intervalos de validación (Wilson 95 %): ${intervalos(s.validacion)}`);
     for (const a of s.avisos) console.log(`aviso  ${a}`);
+    const adv = s.adversarias;
+    if (adv.n) {
+      console.log(`\nVisitantes del sitio (validación sin ajena ni fuera): ${resumen(s.visitantes)}`);
+      const detalle = Object.entries(adv.porTipo).filter(([, x]) => x.n).map(([t, x]) => `${t} ${x.respondidas} de ${x.n}`).join(' · ');
+      console.log(`Adversarias o curiosas (ajena y fuera, n ${adv.n}): responde con un nodo ${adv.respondidas} (${p(adv.respondidas / adv.n)}) · ${detalle}`);
+    }
     if (s.porFamilia) {
       console.log('\nValidación por familia de nodo (config.tipos):');
       for (const [fam, m] of Object.entries(s.porFamilia)) console.log(`  ${fam.padEnd(9)} n ${String(m.n).padStart(3)} · ${resumen(m)}`);
@@ -298,21 +319,32 @@ ${fuentes.length} fuentes · ${r.total} candidatas · ${r.cubiertas.length} ya c
     // Los de ajuste son los que se corrigen; los de validación muestran cuánto generaliza.
     console.log(`\nErrores en ajuste (${s.erroresAjuste.length}):`);
     for (const e of s.erroresAjuste) console.log(linea(e));
-    console.log(`\nErrores en validación (${s.errores.length}):`);
-    for (const e of s.errores) console.log(linea(e));
+    const deVisitantes = s.errores.filter((e) => !esAdversaria(e));
+    const deAdversarias = s.errores.filter((e) => esAdversaria(e));
+    console.log(`\nErrores en validación (${s.errores.length}${deAdversarias.length ? `: ${deVisitantes.length} de visitantes, ${deAdversarias.length} de adversarias` : ''}):`);
+    for (const e of deVisitantes) console.log(linea(e));
+    if (deAdversarias.length) {
+      console.log('  — adversarias o curiosas (ajena, fuera) —');
+      for (const e of deAdversarias) console.log(linea(e));
+    }
     const t = s.medicion;
     console.log(
       `\nÍndice ${(t.indice / 1024).toFixed(1)} KB (${(t.indiceGz / 1024).toFixed(1)} KB gzip) · carga ${t.carga.toFixed(1)} ms` +
         ` · consulta ${t.consulta.toFixed(3)} ms · móvil est. ${(t.carga * FACTOR_MOVIL).toFixed(0)} ms / ${(t.consulta * FACTOR_MOVIL).toFixed(2)} ms`,
     );
     if (v.json) writeFileSync(v.json, JSON.stringify(s, null, 2));
-    return cumple(s.validacion) ? 0 : 1;
+    return cumple(s.validacion, objetivo) ? 0 : 1;
   },
 
   calibrar(dir, v) {
     const datos = indiceDe(dir, v);
     const maxFalsoRechazo = v['max-falso-rechazo'] === undefined ? null : porcentaje(v['max-falso-rechazo']);
-    const r = calibrar(datos, cargarPreguntas(v.preguntas ?? join(dir, 'preguntas.yaml')), { maxFalsoRechazo });
+    const objetivo = objetivoDe(dir, OBJETIVO_CALIBRACION);
+    if (v['peso-fuga'] !== undefined) {
+      objetivo.pesoFuga = Number(String(v['peso-fuga']).replace(',', '.'));
+      if (!(objetivo.pesoFuga >= 0 && objetivo.pesoFuga <= 10)) throw new Error(`valor inválido: --peso-fuga ${v['peso-fuga']} (0 a 10)`);
+    }
+    const r = calibrar(datos, cargarPreguntas(v.preguntas ?? join(dir, 'preguntas.yaml')), { objetivo, maxFalsoRechazo });
     console.log('motor', JSON.stringify(r.config.motor));
     console.log('zonas', JSON.stringify(r.config.zonas));
     console.log(`Escala del puntaje: ${r.escala.toFixed(2)}`);
@@ -323,11 +355,12 @@ ${fuentes.length} fuentes · ${r.total} candidatas · ${r.cubiertas.length} ya c
     );
     console.log(`Ajuste (${r.ajuste.n}): ${resumen(r.ajuste.metricas)}`);
     console.log(`Validación (${r.validacion.n}): ${resumen(r.validacion.metricas)}`, cumple(r.validacion.metricas) ? '· cumple' : '· NO cumple');
-    console.log(`\nCompromiso falso rechazo / fuga por umbral Cm (máximo de falso rechazo ${p(r.objetivo.falsoRechazo)}):`);
-    console.log('  Cm    ajuste: f. rechazo  fuga   · validación: f. rechazo  fuga');
+    const peso = r.pesoFuga ?? 1;
+    console.log(`\nCompromiso falso rechazo / fuga por umbral Cm (falso rechazo ≤ ${p(r.objetivo.falsoRechazo)}, fuga ≤ ${p(r.objetivo.fuga)}; costo = falso rechazo + ${peso} × fuga${r.pesoFuga === null ? ', criterio de siempre: acierto total' : ', se elige el menor'}):`);
+    console.log('  Cm    ajuste: f. rechazo  fuga  costo   · validación: f. rechazo  fuga  costo');
     for (const c of r.compromiso) {
       const col = (x) => p(x).padStart(6);
-      console.log(`  ${c.Cm.toFixed(2)}          ${col(c.ajuste.falsoRechazo)} ${col(c.ajuste.fuga)}   ·             ${col(c.validacion.falsoRechazo)} ${col(c.validacion.fuga)}${c.elegido ? '  ← elegido' : ''}`);
+      console.log(`  ${c.Cm.toFixed(2)}          ${col(c.ajuste.falsoRechazo)} ${col(c.ajuste.fuga)} ${col(c.ajuste.costo)}   ·             ${col(c.validacion.falsoRechazo)} ${col(c.validacion.fuga)} ${col(c.validacion.costo)}${c.elegido ? '  ← elegido' : ''}`);
     }
     console.log(`
 Intervalos de validación (Wilson 95 %): ${intervalos(r.validacion.metricas)}`);
