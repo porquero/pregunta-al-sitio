@@ -18,7 +18,7 @@ import { revisarPreguntas } from './evaluacion/preguntas.mjs';
 import { iniciarSitio, instalarSkill } from './iniciar.mjs';
 import { widgetAlDia } from './empaquetar.mjs';
 import { cobertura } from './cobertura.mjs';
-import { vocabulario, leerFuentes } from './vocabulario.mjs';
+import { vocabulario, leerFuentesPorArchivo } from './vocabulario.mjs';
 import { leerSitio } from './contenido/leer.mjs';
 import { crearResolver } from '../src/motor/resolver.js';
 import { informeHuecos, PLANTILLAS } from './huecos-ambito.mjs';
@@ -67,13 +67,21 @@ Comandos:
               --fuentes <carpeta>   carpeta de fuentes (por defecto fuentes/ junto a la carpeta)
               --normalizar          ignora ".html", "index.html" y la barra final al comparar
               Sale con código 1 si alguna fuente no tiene nodo.
-  vocabulario lista las palabras frecuentes de las fuentes que el chat no responde (terminan en contacto)
+  vocabulario lista las palabras y frases frecuentes de las fuentes que el chat no responde
               --fuentes <carpeta>   carpeta de fuentes (por defecto fuentes/ junto a la carpeta)
-              --min <n>             mínimo de apariciones (por defecto 5)
+              --min <n>             apariciones mínimas (por defecto 5)
+              --min-fuentes <n>     fuentes distintas mínimas (por defecto 2); se ordena por fuentes
               --largo <n>           largo mínimo de la palabra (por defecto 5)
+              --excluir <glob>      fuente que no es pública (repetible); también vocabulario.fuentes_excluir
+              --max <n>             máximo de líneas por lista (por defecto 100)
+              --sin-frases          solo palabras sueltas, sin frases de dos palabras
+              --cubiertas           lista también las que ya responde un nodo
               --borradores          incluye los nodos en borrador
+              Distingue: sin resultado (contenido por agregar), responde solo en frase, ya cubierta por un nodo
+              y técnicas (código en inglés, aparte; lista editable en vocabulario.tecnicas).
+              Se descartan bloques de código, identificadores y tablas de rutas.
               Las palabras que no deben tener nodo van en sitio.yaml > vocabulario.ignorar.
-              Sale con código 1 si alguna palabra queda sin respuesta.
+              Sale con código 1 si alguna palabra o frase queda sin resultado.
 
 La carpeta por defecto es la actual.`;
 
@@ -94,6 +102,11 @@ const OPCIONES = {
   min: { type: 'string' },
   largo: { type: 'string' },
   'max-falso-rechazo': { type: 'string' },
+  'min-fuentes': { type: 'string' },
+  max: { type: 'string' },
+  excluir: { type: 'string', multiple: true },
+  'sin-frases': { type: 'boolean', default: false },
+  cubiertas: { type: 'boolean', default: false },
   ayuda: { type: 'boolean', short: 'h', default: false },
 };
 
@@ -164,18 +177,36 @@ ambito.marcasDesdeNodos: true lo resuelve para todos, pero deja pasar preguntas 
     const carpeta = v.fuentes ?? join(dir, '..', 'fuentes');
     const entero = (x, defecto) => (x === undefined ? defecto : Math.max(1, Number.parseInt(x, 10) || defecto));
     const sitio = leerSitio(dir);
-    const { total, sinResultado } = vocabulario(indiceDe(dir, v), leerFuentes(carpeta), {
+    const excluir = [...(sitio.vocabulario?.fuentes_excluir ?? []), ...(v.excluir ?? [])];
+    const fuentes = leerFuentesPorArchivo(carpeta, { excluir });
+    const r = vocabulario(indiceDe(dir, v), fuentes, {
       min: entero(v.min, 5),
+      minFuentes: entero(v['min-fuentes'], 2),
       largoMin: entero(v.largo, 5),
       ignorar: sitio.vocabulario?.ignorar ?? [],
+      tecnicas: sitio.vocabulario?.tecnicas ?? [],
+      frases: !v['sin-frases'],
     });
-    for (const s of sinResultado) console.log(`sin resultado  ${s.palabra}  (${s.veces} veces)`);
-    console.log(`
-${total} palabras frecuentes · ${total - sinResultado.length} con resultado · ${sinResultado.length} sin resultado`);
-    if (sinResultado.length) {
-      console.log('Agrega cada palabra a keywords o sinonimos del nodo que corresponda, crea un nodo si el tema falta, o a sitio.yaml > vocabulario.ignorar si es administrativa.');
+    const cuenta = (x) => `${x.fuentes} fuente${x.fuentes === 1 ? '' : 's'} · ${x.veces} veces`;
+    const tope = entero(v.max, 100);
+    const listar = (lista, linea) => {
+      for (const x of lista.slice(0, tope)) console.log(linea(x));
+      if (lista.length > tope) console.log(`  … y ${lista.length - tope} más (--max ${lista.length} las muestra todas)`);
+    };
+    listar(r.sinResultado, (s) => `sin resultado  ${s.palabra}  (${cuenta(s)})`);
+    listar(r.soloEnFrase, (s) => `solo en frase  ${s.palabra}  → «${s.enFrase}»  (${cuenta(s)})`);
+    if (v.cubiertas) listar(r.cubiertas, (s) => `cubierta       ${s.palabra}  (${cuenta(s)})`);
+    if (r.tecnicas.length) {
+      const lista = r.tecnicas.slice(0, 40).map((t) => t.palabra).join(', ');
+      console.log(`técnicas       ${r.tecnicas.length}: ${lista}${r.tecnicas.length > 40 ? '…' : ''}`);
     }
-    return sinResultado.length ? 1 : 0;
+    console.log(`
+${fuentes.length} fuentes · ${r.total} candidatas · ${r.cubiertas.length} ya cubiertas · ${r.soloEnFrase.length} responden solo en frase · ${r.sinResultado.length} sin resultado · ${r.tecnicas.length} técnicas aparte`);
+    if (r.sinResultado.length) {
+      console.log('Agrega cada una a keywords o sinonimos del nodo que corresponda, crea un nodo si el tema falta, o a sitio.yaml > vocabulario.ignorar si es administrativa.');
+    }
+    if (r.soloEnFrase.length) console.log('Las que responden solo en frase: agrega la palabra suelta a keywords del nodo de la frase.');
+    return r.sinResultado.length ? 1 : 0;
   },
 
   skill(dir) {

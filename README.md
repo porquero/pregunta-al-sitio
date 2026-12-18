@@ -248,6 +248,8 @@ ambito:
 
 vocabulario:
   ignorar: [debera, anexo]        # palabras frecuentes de las fuentes que no necesitan nodo
+  fuentes_excluir: [internas/**, 00-*.md]   # fuentes no públicas: no aportan vocabulario (glob)
+  tecnicas: [sprint, backlog]     # palabras técnicas extra: van aparte, no cuentan como faltantes
 
 config:
   # Los escribe `calibrar --escribir`:
@@ -400,7 +402,7 @@ El detalle de cada campo, del diccionario, del ámbito y del set de preguntas es
 | `evaluar <carpeta>` | revisa `preguntas.yaml` y mide el chat: métricas con intervalo de confianza (Wilson 95 %), por familia (oferta y contenido) si hay `config.tipos`, y errores de ajuste y de validación |
 | `calibrar <carpeta> --escribir [--max-falso-rechazo 5%]` | elige parámetros y umbrales del buscador y los guarda en `sitio.yaml` (conserva `tipos` y `opcionesMedia`); muestra el compromiso entre falso rechazo y fuga por umbral y cuántos títulos y keywords sueltos terminan en contacto |
 | `cobertura <carpeta> --fuentes <fuentes> [--normalizar]` | lista las fuentes con línea `URL:` sin un nodo cuyo `enlace` sea esa URL; sale con 1 si hay. `--normalizar` ignora `.html` e `index.html` |
-| `vocabulario <carpeta> --fuentes <fuentes> [--min 5] [--largo 5]` | cuenta las palabras de las fuentes y lista las frecuentes que, escritas solas, terminan en contacto ("evento", "caudal"); sale con 1 si hay. Las administrativas se declaran en `sitio.yaml > vocabulario.ignorar` |
+| `vocabulario <carpeta> --fuentes <fuentes> [--min 5] [--min-fuentes 2] [--excluir <glob>]` | lista las palabras y frases de dos palabras ("campo calculado", "reglas de selección") frecuentes en las fuentes, ordenadas por **número de fuentes distintas** (la frecuencia bruta solo desempata). Descarta bloques de código, identificadores (CamelCase, snake_case, rutas, `::`, `()`), tablas de rutas, palabras comunes del español y las que están en la mitad de las fuentes o más. Separa: *sin resultado* (contenido por agregar; el comando sale con 1), *responde solo en frase* (la palabra sola va a contacto, pero una frase que la contiene responde), *ya cubierta* (`--cubiertas` la lista) y *técnicas* (inglés de código, aparte). Las fuentes no públicas se excluyen con `vocabulario.fuentes_excluir` o `--excluir`; las administrativas van en `vocabulario.ignorar` y las técnicas propias en `vocabulario.tecnicas` |
 
 `build`, `evaluar` y `calibrar` aceptan `--borradores` para incluir los nodos sin aprobar. Objetivos de
 `evaluar`: top-3 ≥ 90 %, precisión en zona alta ≥ 95 %, fuga de conocimiento general ≤ 3 % y falso

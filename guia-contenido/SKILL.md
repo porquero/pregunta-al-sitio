@@ -135,10 +135,13 @@ hasta que salga sin fuentes sin nodo (código 0). Revisa también los avisos de 
 `autoenlazar`, sobre nombres enlazables comunes.
 
 Corre también `pregunta-al-sitio vocabulario contenido --fuentes fuentes`: lista las palabras que las
-fuentes repiten (5 veces o más) y que, escritas solas, el chat manda a contacto. Un visitante usa el
-vocabulario del documento, así que una palabra frecuente sin respuesta delata un tema sin nodo o sin
-keywords. Para cada una: agrégala a `keywords` o `sinonimos` del nodo que la trata, crea un nodo si el
-tema falta, o anótala en `sitio.yaml > vocabulario.ignorar` si es administrativa ("deberá", "anexo").
+fuentes repiten (5 veces o más, en 2 fuentes o más) y que, escritas solas, el chat manda a contacto. Un
+visitante usa el vocabulario del documento, así que una palabra frecuente sin respuesta delata un tema sin
+nodo o sin keywords. Para cada una: agrégala a `keywords` o `sinonimos` del nodo que la trata, crea un nodo
+si el tema falta, o anótala en `sitio.yaml > vocabulario.ignorar` si es administrativa ("deberá", "anexo").
+Con fuentes técnicas largas, excluye primero las que no son públicas (`vocabulario.fuentes_excluir`: actas,
+decisiones internas): su vocabulario no es el de un visitante. "Responde solo en frase" pide agregar la
+palabra suelta a las keywords del nodo de esa frase; las "técnicas" (inglés de código) no necesitan nodo.
 
 ### 4. Diccionario y ámbito
 
